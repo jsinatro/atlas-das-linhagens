@@ -23,6 +23,15 @@
 @media(prefers-reduced-motion:reduce){.fan-svg [data-fan-slot] .fan-cell{transition:none}}
 .tree-section:not(.fan-mode) .fan-only{display:none}.profile-fan-jump{color:var(--accent);margin-top:9px}.fan-svg [data-fan-slot]:focus-visible .fan-cell{stroke:#fff0d7;stroke-width:4}
 .fan-mode .tree-canvas{margin-inline:auto}.fan-repeat-list{font-size:11px;margin-top:13px}.fan-repeat-item{border-top:1px solid var(--border);padding:8px 0}.fan-repeat-item b{display:block;color:var(--ink);font-size:12px}.fan-repeat-item button{display:inline-block!important;width:auto!important;padding:4px 7px;min-height:27px;margin:3px 4px 0 0!important;color:var(--accent)}.fan-settings [aria-pressed=true]{background:#59452f;color:#ffdfb3;border-color:var(--accent)}
+
+/* Câmara 2D: navegação cartográfica independente de barras de rolagem */
+.tree-viewport,.fan-mode .tree-viewport{position:relative;overflow:hidden;overflow:clip;touch-action:none;overscroll-behavior:contain;padding:0;isolation:isolate;cursor:grab;background-color:#111419;background-image:radial-gradient(#68748540 1px,transparent 1px);background-size:22px 22px}
+.tree-viewport .tree-canvas,.fan-mode .tree-viewport .tree-canvas{position:absolute;left:0;top:0;width:max-content;min-width:0;margin:0!important;transform-origin:0 0;will-change:transform}
+.tree-viewport.dragging,.tree-viewport.dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.tree-viewport:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tree-viewport .tree-card,.tree-viewport .tree-card *,.tree-viewport svg{user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.map-instructions{border:1px solid var(--border);border-radius:6px;font-size:11px;line-height:1.5;color:var(--muted);padding:6px 9px;margin:0 0 10px;background:#151a20;display:flex;align-items:center;gap:7px;flex-wrap:wrap}.map-instructions b{color:var(--accent)}.map-full-help{display:none}.tree-section.expanded .map-full-help{display:inline}.tree-section.expanded .map-inline-help{display:none}
+@media(max-width:620px){.map-instructions{font-size:10px;padding:5px 7px}.map-instructions .map-desktop{display:none}}
 </style></head>
 <body><header class="top"><a class="logo" href="#inicio"><span class="seal">A·L</span><span><b>ATLAS DAS LINHAGENS</b><small>Arquivo genealógico independente</small></span></a><nav><a href="#inicio">Visão geral</a><a href="#pesquisa">Explorar pessoas</a><a href="#metodo">O projeto</a></nav><span class="status" id="status">Preparando acervo…</span></header>
 <main><section class="hero" id="inicio"><div class="tag">ARQUIVO DE FAMÍLIA · CATÁLOGO DIGITAL</div><h1>Uma história familiar.<br><em>Milhares de caminhos.</em></h1><p>Um arquivo para explorar pessoas, gerações e vínculos documentados em uma única coleção genealógica. Explore os ramos familiares e navegue pelas gerações preservadas no catálogo histórico.</p><a class="action" href="#pesquisa">Explorar o acervo <span>↗</span></a><div class="stats"><div><b id="total">—</b><small>pessoas no catálogo histórico</small></div><div><b id="families">—</b><small>pares familiares identificados</small></div><div><b>GEDCOM</b><small>origem do acervo</small></div></div></section>
@@ -39,7 +48,7 @@ function chips(ids){const known=[...new Set((ids||[]).map(String))].filter(id=>p
 const fact=(title,value)=>'<div class="fact"><small>'+esc(title)+'</small><strong>'+esc(value||'Não informado')+'</strong></div>';
 
 const fanDeepLink=new URLSearchParams(location.search).get('view')==='fan';
-let treeMode=fanDeepLink?'fan':'ancestors',treeDepth=3,fanDepth=6,fanColor='branch',fanSelected=1,fanData=null,fanQuery='',fanOnlyRepeats=false,treeZoom=1,treeFull=fanDeepLink,treeCollapsed=new Set(),treeHistory=[],treeBack=false;
+let treeMode=fanDeepLink?'fan':'ancestors',treeDepth=3,fanDepth=6,fanColor='branch',fanSelected=1,fanData=null,fanQuery='',fanOnlyRepeats=false,treeZoom=1,mapX=0,mapY=0,treeFull=fanDeepLink,treeCollapsed=new Set(),treeHistory=[],treeBack=false;
 const treeLimit=240;
 // Não expandir na árvore pessoas sem evidência temporal suficiente, mesmo que
 // o catálogo antigo as tenha marcado incorretamente como não vivas.
@@ -163,7 +172,7 @@ function updateFanPanel(section){
   const groups=[...data.counts].filter(([id,n])=>n>1).sort((a,b)=>b[1]-a[1]);
   const repeatList=groups.length?'<div class="rule"></div><div class="tag">ANCESTRAIS REPETIDOS</div><div class="fan-repeat-list">'+groups.map(([id,n])=>{const cells=[...data.slots.values()].filter(c=>String(c.person.id)===id);return '<div class="fan-repeat-item"><b>'+esc(cells[0].person.name)+' · '+n+'×</b>'+cells.map(c=>'<button class="tool-btn" data-fan-jump="'+c.sosa+'" aria-label="'+esc('Localizar '+c.person.name+', Sosa '+c.sosa)+'">#'+c.sosa+'</button>').join('')+'</div>';}).join('')+'</div>':'';
   panel.innerHTML='<div class="tag">NAVEGADOR · Nº '+cell.sosa+'</div><h4>'+esc(p.name)+'</h4><p>'+esc((p.birthYear||'?')+' — '+(p.deathYear||'?'))+(p.birthPlace||p.place?' · '+esc(p.birthPlace||p.place):'')+'</p><p class="fan-path"><strong>'+esc(cell.level?'Geração '+cell.level:'Pessoa central')+'</strong><br>'+esc(cell.level?fanRelation(cell.sosa):'Origem do leque')+'</p>'+(occ>1?'<p class="fan-repeat">◆ Este ancestral aparece '+occ+' vezes no leque.</p>':'')+'<button class="tool-btn" data-fan-action="focus" '+(cell.sosa===1?'disabled':'')+'>◎ Tornar pessoa central</button><button class="tool-btn" data-fan-action="profile">↗ Abrir ficha genealógica</button><div class="rule"></div><div class="tag">COBERTURA DO LEQUE</div><div class="fan-metrics"><div class="fan-metric"><strong>'+data.total+'</strong><small>Posições preenchidas</small></div><div class="fan-metric"><strong>'+data.unique+'</strong><small>Ancestrais únicos</small></div><div class="fan-metric"><strong>'+repeated+'</strong><small>Repetições</small></div><div class="fan-metric"><strong>'+percent.toFixed(1).replace('.',',')+'%</strong><small>Cobertura</small></div></div><div class="fan-coverage">'+data.coverage.slice(1).map((n,i)=>{const possible=2**(i+1);return '<div class="fan-cover-row"><span>G'+(i+1)+'</span><span class="fan-cover-bar"><i style="width:'+(n/possible*100)+'%"></i></span><span>'+n+'/'+possible+'</span></div>';}).join('')+'</div><p>'+missing+' posições sem registro público elegível. Repetição é uma ocorrência adicional da mesma pessoa, não uma prova isolada de parentesco entre cônjuges.</p>'+repeatList;
-  panel.querySelectorAll('[data-fan-jump]').forEach(b=>b.onclick=()=>{fanSelected=Number(b.dataset.fanJump);highlightFan(section);const v=section.querySelector('.tree-viewport'),g=section.querySelector('[data-fan-slot="'+fanSelected+'"]');if(g){const r=g.getBoundingClientRect(),vr=v.getBoundingClientRect();v.scrollLeft+=r.left+r.width/2-vr.left-v.clientWidth/2;v.scrollTop+=r.top+r.height/2-vr.top-v.clientHeight/2;g.focus({preventScroll:true});}updateFanPanel(section);});
+  panel.querySelectorAll('[data-fan-jump]').forEach(b=>b.onclick=()=>{fanSelected=Number(b.dataset.fanJump);highlightFan(section);const v=section.querySelector('.tree-viewport'),g=section.querySelector('[data-fan-slot="'+fanSelected+'"]');if(g){focusTreeElement(section,g);g.focus({preventScroll:true});}updateFanPanel(section);});
   panel.querySelector('[data-fan-action="focus"]').onclick=()=>{showPerson(p.id);if(!treeFull)P.querySelector('#genealogical-tree')?.scrollIntoView({block:'start'});};
   panel.querySelector('[data-fan-action="profile"]').onclick=()=>{if(treeFull)setTreeFull(section,false);showPerson(p.id);};
 }
@@ -184,10 +193,9 @@ function renderFan(section,reset){
   if(!fanData.slots.has(fanSelected))fanSelected=1;
   const canvas=section.querySelector('.tree-canvas');
   canvas.innerHTML=fanData.slots.size?fanSvg(fanData):'<p class="tree-message">Leque indisponível para este registro.</p>';
-  canvas.style.zoom=String(treeZoom);
-  section.querySelector('.zoom-value').textContent=Math.round(treeZoom*100)+'%';
+  applyCamera(section);
   section.querySelector('[data-action="back"]').disabled=!treeHistory.length;
-  section.querySelector('.tree-intro').textContent='Selecione um setor para ver o ancestral, seu número Sosa e o caminho até ele. Arraste, use zoom ou abra em tela cheia.';
+  section.querySelector('.tree-intro').textContent='Selecione um setor para ver o ancestral, seu número Sosa e a linhagem. Navegue com arraste, zoom e gestos de pinça.';
   section.querySelector('#fan-color').value=fanColor;section.querySelector('#fan-search').value=fanQuery;
   section.querySelector('.tree-foot').textContent=fanData.total+' posições ancestrais preenchidas de '+fanData.possible+' possíveis · '+fanData.unique+' pessoas distintas'+(fanData.cycles?' · '+fanData.cycles+' ciclos omitidos':'')+'. Dados protegidos não são exibidos. Os setores vazios não distinguem registros privados dos ausentes.';
   fanLegend(section);updateFanPanel(section);highlightFan(section);
@@ -195,7 +203,7 @@ function renderFan(section,reset){
   canvas.querySelectorAll('[data-fan-slot]').forEach(g=>{
     const n=Number(g.dataset.fanSlot);
     g.onclick=()=>select(n);
-    g.ondblclick=()=>{const person=fanData.slots.get(n)?.person;if(n!==1&&person){showPerson(person.id);if(!treeFull)P.querySelector('#genealogical-tree')?.scrollIntoView({block:'start'});}};
+    
     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(n);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const keys=[...fanData.slots.keys()].sort((a,b)=>a-b);let next=e.key==='ArrowUp'?Math.floor(n/2):e.key==='ArrowDown'?n*2:keys[keys.indexOf(n)+(e.key==='ArrowLeft'?-1:1)];if(fanData.slots.has(next))select(next,true);}};
   });
   if(reset)fitTree(section);
@@ -218,34 +226,44 @@ function treeNodeHtml(n){
   return '<div class="tree-node"><div class="tree-nodebox"><button type="button" class="tree-card '+sex+(n.level===0?' root':'')+'"'+attrs+'><strong>'+esc(p.name)+'</strong><small>'+esc(dates)+'</small></button>'+toggle+'</div>'+(n.children.length?'<div class="tree-children">'+n.children.map(c=>'<div class="tree-branch">'+treeNodeHtml(c)+'</div>').join('')+'</div>':'')+'</div>';
 }
 function treeMarkup(){
-  return '<section class="tree-section" id="genealogical-tree" aria-label="Árvores genealógicas"><h3 class="tree-title">Atlas de parentesco</h3><p class="tree-intro">Arraste para explorar, use + ou − em cada ramo e clique no nome para abrir a ficha. No celular, deslize a árvore.</p><div class="tree-tools"><div class="tree-tabs" role="group" aria-label="Tipo de árvore"><button type="button" class="tree-tab" data-mode="ancestors">Ascendência</button><button type="button" class="tree-tab" data-mode="descendants">Descendência</button><button type="button" class="tree-tab" data-mode="fan">◔ Leque</button></div><label for="tree-depth">Gerações:</label><select id="tree-depth" aria-label="Gerações a partir da pessoa">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(n===treeDepth?' selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="tree-controls" role="group" aria-label="Navegação da árvore"><button class="tool-btn" data-action="back" title="Voltar à pessoa anterior">← Voltar</button><button class="tool-btn" data-action="minus" aria-label="Diminuir zoom">−</button><span class="zoom-value" aria-live="polite">100%</span><button class="tool-btn" data-action="plus" aria-label="Aumentar zoom">+</button><button class="tool-btn" data-action="fit" title="Ajustar toda a árvore à janela">Ajustar</button><button class="tool-btn" data-action="center" title="Centralizar a pessoa inicial">⌖ Centralizar</button><button class="tool-btn" data-action="expand">⛶ Tela cheia</button><button class="tool-btn" data-action="unfold" title="Restaurar ramos recolhidos">Abrir ramos</button></div><div class="fan-settings fan-only"><label for="fan-color">CORES</label><select id="fan-color"><option value="branch">Ramos paterno / materno</option><option value="sex">Sexo</option><option value="generation">Gerações</option></select><input id="fan-search" type="search" placeholder="Localizar ancestral no leque" aria-label="Localizar ancestral no leque"><span class="fan-status" aria-live="polite"></span><button class="tool-btn" data-action="repeats" aria-pressed="false">◆ Repetidos</button><button class="tool-btn" data-action="export">Exportar SVG</button></div><div class="fan-legend fan-only"></div><div class="tree-legend"><span><i class="tree-dot m"></i> Masculino</span><span><i class="tree-dot f"></i> Feminino</span><span><i class="tree-dot u"></i> Não informado</span></div><div class="tree-workspace"><div class="tree-viewport" tabindex="0" aria-label="Árvore interativa; arraste com o mouse ou use as barras de rolagem"><div class="tree-canvas"></div></div><aside class="fan-panel" aria-label="Detalhes do leque"></aside></div><div class="tree-foot" aria-live="polite"></div></section>';
+  return '<section class="tree-section" id="genealogical-tree" aria-label="Árvores genealógicas"><h3 class="tree-title">Atlas de parentesco</h3><p class="tree-intro">Navegue como em um mapa. Arraste a árvore, amplie e recolha ramos com + ou −. Clique no nome para abrir a ficha.</p><div class="tree-tools"><div class="tree-tabs" role="group" aria-label="Tipo de árvore"><button type="button" class="tree-tab" data-mode="ancestors">Ascendência</button><button type="button" class="tree-tab" data-mode="descendants">Descendência</button><button type="button" class="tree-tab" data-mode="fan">◔ Leque</button></div><label for="tree-depth">Gerações:</label><select id="tree-depth" aria-label="Gerações a partir da pessoa">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(n===treeDepth?' selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="tree-controls" role="group" aria-label="Navegação da árvore"><button class="tool-btn" data-action="back" title="Voltar à pessoa anterior">← Voltar</button><button class="tool-btn" data-action="minus" aria-label="Diminuir zoom">−</button><span class="zoom-value" aria-live="polite">100%</span><button class="tool-btn" data-action="plus" aria-label="Aumentar zoom">+</button><button class="tool-btn" data-action="fit" title="Ajustar toda a árvore à janela">Ajustar</button><button class="tool-btn" data-action="center" title="Centralizar a pessoa inicial">⌖ Centralizar</button><button class="tool-btn" data-action="expand">⛶ Tela cheia</button><button class="tool-btn" data-action="unfold" title="Restaurar ramos recolhidos">Abrir ramos</button></div><div class="fan-settings fan-only"><label for="fan-color">CORES</label><select id="fan-color"><option value="branch">Ramos paterno / materno</option><option value="sex">Sexo</option><option value="generation">Gerações</option></select><input id="fan-search" type="search" placeholder="Localizar ancestral no leque" aria-label="Localizar ancestral no leque"><span class="fan-status" aria-live="polite"></span><button class="tool-btn" data-action="repeats" aria-pressed="false">◆ Repetidos</button><button class="tool-btn" data-action="export">Exportar SVG</button></div><div class="fan-legend fan-only"></div><div class="tree-legend"><span><i class="tree-dot m"></i> Masculino</span><span><i class="tree-dot f"></i> Feminino</span><span><i class="tree-dot u"></i> Não informado</span></div><div class="map-instructions"><b>Mapa genealógico</b><span class="map-desktop">Arraste para navegar · <span class="map-full-help">Roda do mouse para zoom</span><span class="map-inline-help">Ctrl + roda para zoom</span> · duplo clique no fundo para aproximar</span><span>Toque: arraste e faça pinça</span></div><div class="tree-workspace"><div class="tree-viewport" tabindex="0" aria-label="Mapa genealógico interativo; arraste ou use as setas, aproxime com mais e afaste com menos"><div class="tree-canvas"></div></div><aside class="fan-panel" aria-label="Detalhes do leque"></aside></div><div class="tree-foot" aria-live="polite"></div></section>';
+}
+
+function cameraZoomAt(x,y,z,next,px,py){const ratio=next/z;return {x:px-(px-x)*ratio,y:py-(py-y)*ratio,z:next};}
+function applyCamera(section){
+  const v=section.querySelector('.tree-viewport'),c=section.querySelector('.tree-canvas');
+  if(!v||!c)return;
+  c.style.transform='translate3d('+mapX+'px,'+mapY+'px,0) scale('+treeZoom+')';
+  const dots=Math.max(12,Math.min(45,24*treeZoom));v.style.backgroundSize=dots+'px '+dots+'px';v.style.backgroundPosition=(mapX%dots)+'px '+(mapY%dots)+'px';
+  section.querySelector('.zoom-value').textContent=Math.round(treeZoom*100)+'%';
+}
+function moveCameraBy(section,dx,dy){mapX+=dx;mapY+=dy;applyCamera(section);}
+function focusTreeElement(section,el){
+  if(!el)return;
+  const v=section.querySelector('.tree-viewport'),vr=v.getBoundingClientRect(),r=el.getBoundingClientRect();
+  moveCameraBy(section,vr.left+v.clientLeft+v.clientWidth/2-(r.left+r.width/2),vr.top+v.clientTop+v.clientHeight/2-(r.top+r.height/2));
 }
 function centerTree(section){
-  const v=section.querySelector('.tree-viewport'),r=section.querySelector('.tree-card.root');
-  if(treeMode==='fan'){fitTree(section);return;}
-  if(!r)return;
-  const vr=v.getBoundingClientRect(),rr=r.getBoundingClientRect();
-  v.scrollTo({left:Math.max(0,v.scrollLeft+rr.left-vr.left-24),top:Math.max(0,v.scrollTop+rr.top-vr.top-(v.clientHeight-rr.height)/2),behavior:'instant'});
+  const root=section.querySelector(treeMode==='fan'?'[data-fan-slot="1"]':'.tree-card.root');
+  if(root)focusTreeElement(section,root);else fitTree(section);
+  section.querySelector('.tree-viewport').dispatchEvent(new Event('camera-reset-size'));
 }
 function setTreeZoom(section,next,point){
-  const v=section.querySelector('.tree-viewport'),c=section.querySelector('.tree-canvas'),old=treeZoom;
-  const x=point?.x??v.clientWidth/2,y=point?.y??v.clientHeight/2;
-  treeZoom=Math.min(treeMode==='fan'?4:2,Math.max(.1,next));
-  c.style.zoom=String(treeZoom);
-  section.querySelector('.zoom-value').textContent=Math.round(treeZoom*100)+'%';
-  v.scrollLeft=(v.scrollLeft+x)*treeZoom/old-x;
-  v.scrollTop=(v.scrollTop+y)*treeZoom/old-y;
+  const v=section.querySelector('.tree-viewport'),x=point?.x??v.clientWidth/2,y=point?.y??v.clientHeight/2;
+  next=Math.min(6,Math.max(.025,next));
+  const result=cameraZoomAt(mapX,mapY,treeZoom,next,x,y);mapX=result.x;mapY=result.y;treeZoom=result.z;applyCamera(section);
 }
 function fitTree(section){
-  const v=section.querySelector('.tree-viewport'),root=section.querySelector(treeMode==='fan'?'.fan-svg':'.tree-node');
-  if(!root)return;
-  const r=root.getBoundingClientRect();
-  const ratio=Math.min(1,(v.clientWidth-55)*treeZoom/r.width,(v.clientHeight-55)*treeZoom/r.height);
-  setTreeZoom(section,ratio);v.scrollLeft=0;v.scrollTop=0;
+  const v=section.querySelector('.tree-viewport'),c=section.querySelector('.tree-canvas');
+  if(!c||!c.offsetWidth||!c.offsetHeight)return;
+  treeZoom=Math.min(1,Math.max(.025,Math.min(Math.max(30,v.clientWidth-48)/c.offsetWidth,Math.max(30,v.clientHeight-48)/c.offsetHeight)));
+  mapX=(v.clientWidth-c.offsetWidth*treeZoom)/2;mapY=(v.clientHeight-c.offsetHeight*treeZoom)/2;applyCamera(section);v.dispatchEvent(new Event('camera-reset-size'));
 }
 function setTreeFull(section,value){
+  const v=section.querySelector('.tree-viewport'),w=v.clientWidth,h=v.clientHeight;
   treeFull=value;section.classList.toggle('expanded',value);document.body.classList.toggle('tree-full',value);
   const btn=section.querySelector('[data-action="expand"]');btn.textContent=value?'✕ Sair da tela cheia':'⛶ Tela cheia';btn.setAttribute('aria-pressed',String(value));
+  moveCameraBy(section,(v.clientWidth-w)/2,(v.clientHeight-h)/2);v.dispatchEvent(new Event('camera-reset-size'));
   if(value)btn.focus({preventScroll:true});
 }
 function renderTree(reset=true,anchor=null){
@@ -272,9 +290,9 @@ function renderTree(reset=true,anchor=null){
     if(treeCollapsed.has(key))treeCollapsed.delete(key);else treeCollapsed.add(key);
     renderTree(false,{key,x:rect.left,y:rect.top});
   });
-  canvas.style.zoom=String(treeZoom);section.querySelector('.zoom-value').textContent=Math.round(treeZoom*100)+'%';
-  if(reset){v.scrollLeft=0;v.scrollTop=0;centerTree(section);}
-  else if(anchor){const b=[...canvas.querySelectorAll('[data-branch]')].find(b=>b.dataset.branch===anchor.key);if(b){const r=b.getBoundingClientRect();v.scrollLeft+=r.left-anchor.x;v.scrollTop+=r.top-anchor.y;b.focus({preventScroll:true});}}
+  applyCamera(section);
+  if(reset){centerTree(section);}
+  else if(anchor){const b=[...canvas.querySelectorAll('[data-branch]')].find(b=>b.dataset.branch===anchor.key);if(b){const r=b.getBoundingClientRect();moveCameraBy(section,anchor.x-r.left,anchor.y-r.top);b.focus({preventScroll:true});}}
 }
 function mountTree(){
   const section=P.querySelector('#genealogical-tree');if(!section)return;
@@ -287,8 +305,8 @@ function mountTree(){
     if(action==='minus')setTreeZoom(section,treeZoom/1.25);
     if(action==='plus')setTreeZoom(section,treeZoom*1.25);
     if(action==='fit')fitTree(section);
-    if(action==='center'){setTreeZoom(section,1);centerTree(section);}
-    if(action==='expand'){setTreeFull(section,!treeFull);centerTree(section);}
+    if(action==='center')centerTree(section);
+    if(action==='expand')setTreeFull(section,!treeFull);
     if(action==='export')exportFan(section);
     if(action==='repeats'){fanOnlyRepeats=!fanOnlyRepeats;highlightFan(section);}
     if(action==='unfold'){treeCollapsed.clear();renderTree(false);}
@@ -296,15 +314,69 @@ function mountTree(){
   section.querySelector('#fan-color').value=fanColor;section.querySelector('#fan-color').onchange=e=>{fanColor=e.target.value;renderFan(section,false);};
   section.querySelector('#fan-search').value=fanQuery;section.querySelector('#fan-search').oninput=e=>{fanQuery=e.target.value;highlightFan(section);};
   if(treeFull)setTreeFull(section,true);
-  v.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();const r=v.getBoundingClientRect();setTreeZoom(section,treeZoom*Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});},{passive:false});
-  let drag=null,suppressClick=false;
-  v.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:v.scrollLeft,top:v.scrollTop,moved:false};suppressClick=false;});
-  v.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6){drag.moved=true;v.setPointerCapture(e.pointerId);v.classList.add('dragging');}if(drag.moved){e.preventDefault();v.scrollLeft=drag.left-(e.clientX-drag.x);v.scrollTop=drag.top-(e.clientY-drag.y);}});
-  function stopDrag(e){if(!drag||drag.id!==e.pointerId)return;suppressClick=drag.moved;drag=null;v.classList.remove('dragging');if(v.hasPointerCapture(e.pointerId))v.releasePointerCapture(e.pointerId);setTimeout(()=>suppressClick=false,0);}
-  v.addEventListener('pointerup',stopDrag);v.addEventListener('pointercancel',stopDrag);v.addEventListener('lostpointercapture',stopDrag);v.addEventListener('pointerleave',e=>{if(drag&&!drag.moved)stopDrag(e);});
-  v.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();}},true);
-  v.addEventListener('keydown',e=>{if(e.target!==v)return;if(e.key==='+'||e.key==='='){e.preventDefault();setTreeZoom(section,treeZoom*1.25);}if(e.key==='-'){e.preventDefault();setTreeZoom(section,treeZoom/1.25);}});
+
+  // Mouse, touch e trackpad usam a mesma câmera; o zoom mantém o ponto sob o cursor.
+  const pointers=new Map();let gestureMoved=false,suppressClick=false,velocity={x:0,y:0},lastTime=0,momentum=0;
+  const local=e=>{const r=v.getBoundingClientRect();return {x:e.clientX-r.left-v.clientLeft,y:e.clientY-r.top-v.clientTop};};
+  function stopMomentum(){if(momentum)cancelAnimationFrame(momentum);momentum=0;}
+  function glide(){
+    stopMomentum();let vx=velocity.x,vy=velocity.y,last=performance.now();
+    if(Math.hypot(vx,vy)<.2)return;
+    function tick(now){if(!section.isConnected||pointers.size){momentum=0;return;}const elapsed=Math.min(32,now-last);last=now;vx*=Math.pow(.88,elapsed/16);vy*=Math.pow(.88,elapsed/16);if(Math.hypot(vx,vy)<.025){momentum=0;return;}moveCameraBy(section,vx*elapsed,vy*elapsed);momentum=requestAnimationFrame(tick);}
+    momentum=requestAnimationFrame(tick);
+  }
+  v.addEventListener('wheel',e=>{
+    if(!treeFull&&!(e.ctrlKey||e.metaKey))return;
+    e.preventDefault();stopMomentum();
+    const unit=e.deltaMode===1?16:e.deltaMode===2?v.clientHeight:1,dy=e.deltaY*unit;
+    if(!dy&&e.deltaX){moveCameraBy(section,-e.deltaX*unit,0);return;}
+    setTreeZoom(section,treeZoom*Math.exp(-dy*.0025),local(e));
+  },{passive:false});
+  v.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    stopMomentum();const p=local(e);
+    if(!pointers.size){gestureMoved=false;suppressClick=false;velocity={x:0,y:0};lastTime=performance.now();}
+    pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y,type:e.pointerType});
+    if(pointers.size>1){gestureMoved=true;suppressClick=true;v.classList.add('dragging');for(const id of pointers.keys())try{v.setPointerCapture(id);}catch{}}
+    else if(!e.target.closest('.tree-card,.tree-toggle,[data-fan-slot]'))v.focus({preventScroll:true});
+  });
+  v.addEventListener('pointermove',e=>{
+    const prev=pointers.get(e.pointerId);if(!prev)return;const p=local(e),now=performance.now();
+    const other=[...pointers].find(([id])=>id!==e.pointerId)?.[1];
+    if(other){
+      const oldDist=Math.hypot(prev.x-other.x,prev.y-other.y),newDist=Math.hypot(p.x-other.x,p.y-other.y);
+      const oldCenter={x:(prev.x+other.x)/2,y:(prev.y+other.y)/2},newCenter={x:(p.x+other.x)/2,y:(p.y+other.y)/2};
+      if(oldDist>2&&newDist>2){setTreeZoom(section,treeZoom*newDist/oldDist,oldCenter);moveCameraBy(section,newCenter.x-oldCenter.x,newCenter.y-oldCenter.y);}
+      gestureMoved=true;suppressClick=true;velocity={x:0,y:0};e.preventDefault();
+    }else{
+      if(!gestureMoved&&Math.hypot(p.x-prev.startX,p.y-prev.startY)>=5){gestureMoved=true;suppressClick=true;v.classList.add('dragging');try{v.setPointerCapture(e.pointerId);}catch{}}
+      if(gestureMoved){const dx=p.x-prev.x,dy=p.y-prev.y,elapsed=Math.max(8,now-lastTime);moveCameraBy(section,dx,dy);velocity={x:Math.max(-2,Math.min(2,dx/elapsed))*.7+velocity.x*.3,y:Math.max(-2,Math.min(2,dy/elapsed))*.7+velocity.y*.3};lastTime=now;e.preventDefault();}
+    }
+    pointers.set(e.pointerId,{...prev,...p});
+  });
+  function endPointer(e){
+    const p=pointers.get(e.pointerId);if(!p)return;
+    pointers.delete(e.pointerId);if(v.hasPointerCapture(e.pointerId))try{v.releasePointerCapture(e.pointerId);}catch{}
+    if(!pointers.size){v.classList.remove('dragging');if(gestureMoved&&e.type==='pointerup'&&p.type==='touch'&&performance.now()-lastTime<90)glide();if(gestureMoved){suppressClick=true;setTimeout(()=>{if(!pointers.size)suppressClick=false;},300);}gestureMoved=false;}
+    else{velocity={x:0,y:0};lastTime=performance.now();}
+  }
+  v.addEventListener('pointerup',endPointer);v.addEventListener('pointercancel',endPointer);v.addEventListener('lostpointercapture',endPointer);
+  v.addEventListener('pointerleave',e=>{if(pointers.has(e.pointerId)&&!gestureMoved)endPointer(e);});
+  v.addEventListener('click',e=>{if(suppressClick&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();}},true);
+  v.addEventListener('dblclick',e=>{if(suppressClick||e.target.closest('.tree-card,.tree-toggle'))return;e.preventDefault();stopMomentum();setTreeZoom(section,treeZoom*(e.shiftKey?1/1.5:1.5),local(e));});
+  v.addEventListener('keydown',e=>{
+    if(e.target!==v)return;const key=e.key;stopMomentum();
+    if(key==='+'||key==='='){e.preventDefault();setTreeZoom(section,treeZoom*1.25);}
+    else if(key==='-'){e.preventDefault();setTreeZoom(section,treeZoom/1.25);}
+    else if(key==='Home'){e.preventDefault();fitTree(section);}
+    else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){e.preventDefault();const d=e.shiftKey?180:65;moveCameraBy(section,key==='ArrowLeft'?d:key==='ArrowRight'?-d:0,key==='ArrowUp'?d:key==='ArrowDown'?-d:0);}
+  });
+  v.addEventListener('focusin',e=>{const el=e.target;if(el===v||!el.matches(':focus-visible'))return;const r=el.getBoundingClientRect(),vr=v.getBoundingClientRect();if(r.right<vr.left||r.left>vr.right||r.bottom<vr.top||r.top>vr.bottom)focusTreeElement(section,el);});
+  // Preserve framing when a mobile device rotates or the window changes size.
+  let size={w:v.clientWidth,h:v.clientHeight};v.addEventListener('camera-reset-size',()=>{size={w:v.clientWidth,h:v.clientHeight};});
+  if(window.ResizeObserver){const obs=new ResizeObserver(()=>{if(!section.isConnected){obs.disconnect();return;}const w=v.clientWidth,h=v.clientHeight;if(w&&h){if(size.w&&size.h&&(w!==size.w||h!==size.h))moveCameraBy(section,(w-size.w)/2,(h-size.h)/2);size={w,h};}});obs.observe(v);}
   renderTree();
+
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&treeFull){const s=P.querySelector('#genealogical-tree');if(s)setTreeFull(s,false);}});
 
